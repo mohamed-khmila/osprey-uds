@@ -13,7 +13,7 @@ jobs:
       matrix:
         cc: [gcc, clang]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Install MQTT broker for the telematics test
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends mosquitto
       - name: Build the simulated ECU
@@ -27,12 +27,16 @@ jobs:
     name: End-to-end demo on Linux SocketCAN (vcan0)
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Bring up a virtual CAN interface
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends "linux-modules-extra-$(uname -r)"
-          sudo modprobe vcan
+          # vcan ships with the runner kernel on some images and in
+          # linux-modules-extra on others: try the module first.
+          if ! sudo modprobe vcan; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends "linux-modules-extra-$(uname -r)"
+            sudo modprobe vcan
+          fi
           sudo ip link add dev vcan0 type vcan
           sudo ip link set up vcan0
           ip -details link show vcan0
@@ -44,7 +48,7 @@ jobs:
     name: Demo on the UDP virtual bus
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: make demo
       - name: Publish the CAN trace
         run: |
@@ -63,7 +67,7 @@ jobs:
     name: cppcheck + MISRA C:2012 + Cortex-M footprint
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends cppcheck gcc-arm-none-eabi
       - name: cppcheck (core + ECU application)
         run: make cppcheck
