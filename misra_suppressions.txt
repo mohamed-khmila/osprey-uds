@@ -1,0 +1,7 @@
+# MISRA C:2012 deviations for the portable core (src/). Each one is
+# justified in docs/misra.md. Only advisory rules are deviated globally.
+misra-c2012-15.5
+misra-c2012-8.7
+misra-c2012-2.5
+missingIncludeSystem
+variableScope

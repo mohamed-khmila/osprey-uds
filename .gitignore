@@ -1,0 +1,5 @@
+build/
+*.nvm
+*.nvm.tmp
+__pycache__/
+*.pyc

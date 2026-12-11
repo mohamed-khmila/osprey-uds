@@ -1,0 +1,80 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  tests:
+    name: Unit + end-to-end tests (${{ matrix.cc }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        cc: [gcc, clang]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install MQTT broker for the telematics test
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends mosquitto
+      - name: Build the simulated ECU
+        run: make CC=${{ matrix.cc }} BUILD=build/${{ matrix.cc }}
+      - name: C unit tests (AddressSanitizer + UBSan)
+        run: make test-c CC=${{ matrix.cc }} BUILD=build/${{ matrix.cc }}
+      - name: Python tests against the real ECU (virtual CAN bus + MQTT)
+        run: make test-py BUILD=build/${{ matrix.cc }}
+
+  socketcan:
+    name: End-to-end demo on Linux SocketCAN (vcan0)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bring up a virtual CAN interface
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends "linux-modules-extra-$(uname -r)"
+          sudo modprobe vcan
+          sudo ip link add dev vcan0 type vcan
+          sudo ip link set up vcan0
+          ip -details link show vcan0
+      - run: make
+      - name: Demo story over vcan0
+        run: BUS=socketcan:vcan0 ./scripts/demo.sh
+
+  demo:
+    name: Demo on the UDP virtual bus
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: make demo
+      - name: Publish the CAN trace
+        run: |
+          {
+            echo '### CAN trace of the reprogramming (excerpt)'
+            echo '```'
+            grep -m 40 -A 3 -B 1 'RoutineControl' build/demo_trace.log | head -n 40
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: demo-trace
+          path: build/demo_trace.log
+
+  static-analysis:
+    name: cppcheck + MISRA C:2012 + Cortex-M footprint
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends cppcheck gcc-arm-none-eabi
+      - name: cppcheck (core + ECU application)
+        run: make cppcheck
+      - name: MISRA C:2012 addon (portable core, deviations in docs/misra.md)
+        run: make misra
+      - name: Footprint on Cortex-M4 (-Os)
+        run: |
+          make size-arm | tee size.txt
+          {
+            echo '### Portable diagnostic stack on Cortex-M4 (-Os)'
+            echo '```'
+            cat size.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
